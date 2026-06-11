@@ -32,17 +32,33 @@ class UserController extends Controller
 
     private function paginateUsers(): array
     {
+        $search = trim((string) request('q', ''));
+
+        $applySearch = function ($query) use ($search) {
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            }
+        };
+
         $users = User::with('roles')
+            ->tap($applySearch)
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->cursorPaginate(50);
 
         $startIndex = 0;
         if ($first = $users->first()) {
-            $startIndex = User::where('created_at', '>', $first->created_at)
-                ->orWhere(function ($query) use ($first) {
-                    $query->where('created_at', $first->created_at)
-                        ->where('id', '>', $first->id);
+            $startIndex = User::query()
+                ->tap($applySearch)
+                ->where(function ($query) use ($first) {
+                    $query->where('created_at', '>', $first->created_at)
+                        ->orWhere(function ($q) use ($first) {
+                            $q->where('created_at', $first->created_at)
+                                ->where('id', '>', $first->id);
+                        });
                 })
                 ->count();
         }

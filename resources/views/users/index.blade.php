@@ -36,6 +36,18 @@
             <h6 class="m-0 font-weight-bold text-primary">All Users</h6>
         </div>
         <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-6 col-lg-4">
+                    <div class="input-group">
+                        <input type="text" id="userSearchInput" class="form-control"
+                               placeholder="Search by name or email…" autocomplete="off">
+                        <div class="input-group-append">
+                            <span class="input-group-text"><i class="fas fa-search fa-sm"></i></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="table-responsive">
                 <table class="table table-bordered" width="100%" cellspacing="0">
                     <thead>
@@ -291,30 +303,40 @@
 (function () {
     const listUrl = "{{ route('users.list') }}";
 
-    const tbody    = document.getElementById('usersTableBody');
-    const prevItem = document.getElementById('usersPrevItem');
-    const nextItem = document.getElementById('usersNextItem');
-    const prevLink = document.getElementById('usersPrevLink');
-    const nextLink = document.getElementById('usersNextLink');
+    const tbody       = document.getElementById('usersTableBody');
+    const prevItem    = document.getElementById('usersPrevItem');
+    const nextItem    = document.getElementById('usersNextItem');
+    const prevLink    = document.getElementById('usersPrevLink');
+    const nextLink    = document.getElementById('usersNextLink');
+    const searchInput = document.getElementById('userSearchInput');
 
     // Cursors for the page currently shown. Kept in JS only — the URL never changes.
     let prevCursor = @json($users->previousCursor()?->encode());
     let nextCursor = @json($users->nextCursor()?->encode());
+    let currentSearch = '';
     let loading = false;
 
     function setEnabled(item, enabled) {
         item.classList.toggle('disabled', !enabled);
     }
 
-    async function go(cursor) {
-        if (loading || !cursor) return;
+    function buildUrl(cursor) {
+        const params = new URLSearchParams();
+        if (currentSearch) params.set('q', currentSearch);
+        if (cursor) params.set('cursor', cursor);
+        const qs = params.toString();
+        return qs ? listUrl + '?' + qs : listUrl;
+    }
+
+    // cursor === null loads the first page (used by search); a cursor pages within it.
+    async function load(cursor) {
+        if (loading) return;
         loading = true;
         setEnabled(prevItem, false);
         setEnabled(nextItem, false);
 
         try {
-            const url = listUrl + '?cursor=' + encodeURIComponent(cursor);
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(buildUrl(cursor), { headers: { 'Accept': 'application/json' } });
             if (!res.ok) throw new Error('Request failed');
             const data = await res.json();
 
@@ -332,12 +354,21 @@
 
     prevLink.addEventListener('click', function (e) {
         e.preventDefault();
-        go(prevCursor);
+        if (prevCursor) load(prevCursor);
     });
 
     nextLink.addEventListener('click', function (e) {
         e.preventDefault();
-        go(nextCursor);
+        if (nextCursor) load(nextCursor);
+    });
+
+    let searchTimer;
+    searchInput.addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            currentSearch = searchInput.value.trim();
+            load(null); // reset to the first page of the filtered set
+        }, 300);
     });
 })();
 </script>
